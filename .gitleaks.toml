@@ -1,0 +1,28 @@
+title = "PhishGuard Secret Scanning Policy"
+
+[extend]
+# Inherit gitleaks default ruleset (AWS, GCP, Firebase, generic API keys, private keys, etc.)
+useDefault = true
+
+[[rules]]
+id = "phishguard-private-key-pem"
+description = "Block any PEM-encoded private keys from entering the repository"
+regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----'''
+tags = ["key", "asymmetric"]
+
+[[rules]]
+id = "phishguard-gcp-service-account"
+description = "Block Google Cloud / Play Integrity service account credentials"
+regex = '''"type"\s*:\s*"service_account"'''
+tags = ["gcp", "credentials"]
+
+[allowlist]
+description = "Exclude generated lock/checksum artifacts only if strictly verified safe"
+paths = [
+  '''^docs/.*\.md$''',
+]
+# Note: Only allowlist documentation placeholder references if explicitly non-secret;
+# prefer keeping docs free of key-like tokens altogether.
+regexes = [
+  '''phishguard_dev''',
+]

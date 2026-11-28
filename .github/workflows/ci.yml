@@ -1,0 +1,236 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  repo-hygiene:
+    name: Repo Hygiene & Infra Config Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose stack
+        run: docker compose -f deploy/docker-compose.yml config -q
+
+      - name: Validate YAML and JSON configs
+        run: |
+          python3 - <<'PY'
+          import glob, json, yaml, sys
+
+          yaml_files = glob.glob(".github/**/*.yml", recursive=True) + glob.glob("deploy/**/*.yml", recursive=True)
+          for path in sorted(yaml_files):
+              with open(path, "r", encoding="utf-8") as f:
+                  yaml.safe_load(f)
+              print(f"YAML OK: {path}")
+
+          json_files = glob.glob("deploy/**/*.json", recursive=True)
+          for path in sorted(json_files):
+              with open(path, "r", encoding="utf-8") as f:
+                  json.load(f)
+              print(f"JSON OK: {path}")
+          PY
+
+      - name: Enforce manifest integrity for source files
+        run: |
+          set -euo pipefail
+          if find core-rust -name '*.rs' 2>/dev/null | grep -q . && [ ! -f core-rust/Cargo.toml ]; then
+            echo "ERROR: Rust files found under core-rust/ without core-rust/Cargo.toml"
+            exit 1
+          fi
+          if find edge-api -name '*.go' 2>/dev/null | grep -q . && [ ! -f edge-api/go.mod ]; then
+            echo "ERROR: Go files found under edge-api/ without edge-api/go.mod"
+            exit 1
+          fi
+          if find mobile-android -name '*.kt' 2>/dev/null | grep -q . && [ ! -f mobile-android/gradlew ]; then
+            echo "ERROR: Kotlin files found under mobile-android/ without mobile-android/gradlew"
+            exit 1
+          fi
+
+  rust-core:
+    name: Rust Core (rustfmt + clippy + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check if core-rust is initialized
+        id: check
+        run: |
+          if [ -f core-rust/Cargo.toml ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 0: core-rust/Cargo.toml not present yet; checks armed for Phase 1."
+          fi
+
+      - name: Install Rust toolchain
+        if: steps.check.outputs.enabled == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        if: steps.check.outputs.enabled == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core-rust
+
+      - name: Check formatting (rustfmt)
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: core-rust
+        run: cargo fmt --all -- --check
+
+      - name: Lint (clippy)
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: core-rust
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit tests
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: core-rust
+        run: cargo test --all-targets
+
+  go-edge-api:
+    name: Go Edge API (gofmt + vet + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check if edge-api is initialized
+        id: check
+        run: |
+          if [ -f edge-api/go.mod ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 0: edge-api/go.mod not present yet; checks armed for Phase 2."
+          fi
+
+      - name: Set up Go
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: edge-api/go.mod
+          cache-dependency-path: edge-api/go.sum
+
+      - name: Check formatting (gofmt)
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: edge-api
+        run: |
+          UNFORMATTED=$(gofmt -l .)
+          if [ -n "$UNFORMATTED" ]; then
+            echo "Go files not formatted with gofmt:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
+
+      - name: Run go vet
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: edge-api
+        run: go vet ./...
+
+      - name: Run unit tests
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: edge-api
+        run: go test -race -v ./...
+
+  android-mobile:
+    name: Android App (ktlint + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check if mobile-android is initialized
+        id: check
+        run: |
+          if [ -f mobile-android/gradlew ] || find mobile-android -name '*.kt' 2>/dev/null | grep -q .; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 0: mobile-android not present yet; checks armed for Phase 3."
+          fi
+
+      - name: Set up JDK 17
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check formatting (ktlint)
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          KTLINT_VERSION="1.5.0"
+          curl -sSLO "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint"
+          chmod +x ktlint
+          ./ktlint "mobile-android/**/*.kt"
+
+      - name: Run Android unit tests
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: mobile-android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --no-daemon
+
+  python-sandbox-ml:
+    name: Python Sandbox & ML (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check if sandbox-worker or ml-pipeline tests exist
+        id: check
+        run: |
+          if find sandbox-worker ml-pipeline -name '*test*.py' 2>/dev/null | grep -q .; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Phase 0: Python test suites not present yet; checks armed for Phase 1/4."
+          fi
+
+      - name: Set up Python
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies & run pytest
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          python -m pip install --upgrade pip pytest
+          for req in sandbox-worker/requirements.txt ml-pipeline/requirements.txt; do
+            if [ -f "$req" ]; then
+              pip install -r "$req"
+            fi
+          done
+          pytest -v

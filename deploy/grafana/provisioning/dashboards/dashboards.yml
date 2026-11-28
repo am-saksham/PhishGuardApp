@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: PhishGuard SLOs
+    orgId: 1
+    folder: PhishGuard
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

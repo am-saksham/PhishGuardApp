@@ -1,0 +1,42 @@
+# Environment secrets & local overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+service-account*.json
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Rust (Phase 1)
+core-rust/target/
+**/*.rs.bk
+
+# Go (Phase 2)
+edge-api/bin/
+*.out
+coverage.txt
+
+# Android (Phase 3)
+mobile-android/.gradle/
+mobile-android/**/build/
+mobile-android/local.properties
+*.apk
+*.aab
+
+# Python / ML (Phase 1 & 4)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+ml-pipeline/data/*.csv
+ml-pipeline/data/*.parquet
