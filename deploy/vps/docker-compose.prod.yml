@@ -1,0 +1,152 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: phishguard-prod-caddy
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PHISHGUARD_DOMAIN: ${PHISHGUARD_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      edge-api:
+        condition: service_healthy
+    networks:
+      - edge_net
+      - sandbox_metrics_net
+
+  edge-api:
+    build:
+      context: ../../edge-api
+      dockerfile: ../deploy/vps/Dockerfile.edge
+    container_name: phishguard-prod-edge-api
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    environment:
+      EDGE_LISTEN_ADDR: ":8080"
+      POSTGRES_DSN: "postgres://phishguard:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/phishguard?sslmode=disable"
+      REDIS_ADDR: "redis:6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      ATTESTATION_REQUIRED: "${ATTESTATION_REQUIRED:-true}"
+      ATTESTATION_ISSUER: "${ATTESTATION_ISSUER:-https://phishguard.local/attestation}"
+      ATTESTATION_AUDIENCE: "${ATTESTATION_AUDIENCE:-phishguard-edge-api}"
+      ATTESTATION_PACKAGE: "${ATTESTATION_PACKAGE:-com.phishguard.android}"
+      ATTESTATION_JWKS_URL: "${ATTESTATION_JWKS_URL:-}"
+      ATTESTATION_PUBLIC_PEM: "${ATTESTATION_PUBLIC_PEM:-}"
+      URLHAUS_AUTH_KEY: "${URLHAUS_AUTH_KEY:-}"
+      ENABLE_FEED_WORKER: "true"
+      ENABLE_VERDICT_PROMOTER: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - edge_net
+      - data_net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: phishguard-prod-redis
+    restart: unless-stopped
+    mem_limit: 256m
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 220mb
+      - --maxmemory-policy
+      - volatile-lru
+    volumes:
+      - prod_redis_data:/data
+    networks:
+      - data_net
+      - sandbox_queue_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: phishguard-prod-postgres
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: phishguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: phishguard
+    volumes:
+      - prod_postgres_data:/var/lib/postgresql/data
+    networks:
+      - data_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phishguard -d phishguard"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  sandbox-worker:
+    build:
+      context: ../../sandbox-worker
+      dockerfile: Dockerfile
+    container_name: phishguard-prod-sandbox
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "10001:10001"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /dev/shm:rw,size=128m
+    environment:
+      REDIS_URL: "redis://redis:6379/0"
+      METRICS_PORT: "8090"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - sandbox_queue_net
+      - sandbox_net
+      - sandbox_metrics_net
+
+networks:
+  edge_net:
+    driver: bridge
+  data_net:
+    driver: bridge
+  sandbox_queue_net:
+    driver: bridge
+  sandbox_net:
+    driver: bridge
+  sandbox_metrics_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  prod_redis_data:
+  prod_postgres_data:

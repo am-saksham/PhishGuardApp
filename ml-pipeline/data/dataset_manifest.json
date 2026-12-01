@@ -1,0 +1,35 @@
+{
+  "fetched_at_utc": "2026-11-28T07:01:14.384355+00:00",
+  "sources": {
+    "tranco": {
+      "source": "https://tranco-list.eu/top-1m.csv.zip",
+      "rows": 1000000,
+      "file": "tranco_top1m.csv",
+      "sha256": "9bc5adc61350ab8bd287826fc28eb07cd380fd0a624c414499ff60ccf386336a",
+      "cached": true
+    },
+    "openphish": {
+      "source": "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
+      "rows": 300,
+      "file": "openphish_feed.txt",
+      "sha256": "1789178526987851bb6f6fab4538336d10d546df23d0ef61cbbb7e737c270f73"
+    },
+    "phishing_database": {
+      "source": "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-links-ACTIVE.txt",
+      "rows": 50000,
+      "file": "phishing_database_active.txt",
+      "sha256": "e0f9179aff288140f8dcf22b8224a0929f4e495e8929baf50a4220950a8baa75"
+    },
+    "urlhaus": {
+      "source": "https://urlhaus-api.abuse.ch/",
+      "rows": 0,
+      "skipped": "URLHAUS_AUTH_KEY not set"
+    },
+    "phishtank": {
+      "source": "https://data.phishtank.com/data/online-valid.csv.gz",
+      "rows": 42467,
+      "file": "phishtank_urls.txt",
+      "sha256": "929dd89f7696e59f528209ee51e903d6546034af1bcf40b5279f14624df2bc9c"
+    }
+  }
+}

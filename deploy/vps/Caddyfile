@@ -1,0 +1,25 @@
+{$PHISHGUARD_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	@edge_routes {
+		path /health /healthz /readyz /metrics /v1/*
+	}
+	handle @edge_routes {
+		reverse_proxy edge-api:8080
+	}
+
+	handle /sandbox/metrics {
+		rewrite * /metrics
+		reverse_proxy sandbox-worker:8090
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}

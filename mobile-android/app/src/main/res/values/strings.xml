@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PhishGuard</string>
+    <string name="vpn_channel_name">DNS Shield Status</string>
+    <string name="threat_channel_name">Blocked Phishing Alerts</string>
+</resources>

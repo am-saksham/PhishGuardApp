@@ -17,6 +17,7 @@ services:
       - redis_data:/data
     networks:
       - data_net
+      - sandbox_queue_net
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -38,6 +39,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - data_net
+      - sandbox_queue_net
     healthcheck:
       test:
         [
@@ -102,8 +104,48 @@ services:
       retries: 5
       start_period: 15s
 
+  sandbox-worker:
+    profiles: ["sandbox"]
+    build:
+      context: ../sandbox-worker
+      dockerfile: Dockerfile
+    container_name: phishguard-sandbox-worker
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "10001:10001"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /dev/shm:rw,size=128m
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      METRICS_PORT: "8090"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - sandbox_net
+      - sandbox_queue_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 networks:
   data_net:
+    driver: bridge
+  sandbox_net:
+    driver: bridge
+  sandbox_queue_net:
     driver: bridge
   observability_net:
     driver: bridge

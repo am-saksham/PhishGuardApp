@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 *.pem
 *.key
 *.p12
@@ -27,8 +28,10 @@ coverage.txt
 
 # Android (Phase 3)
 mobile-android/.gradle/
+mobile-android/.kotlin/
 mobile-android/**/build/
 mobile-android/local.properties
+mobile-android/app/src/main/jniLibs/
 *.apk
 *.aab
 
@@ -39,4 +42,5 @@ __pycache__/
 .venv/
 venv/
 ml-pipeline/data/*.csv
+ml-pipeline/data/*.txt
 ml-pipeline/data/*.parquet
