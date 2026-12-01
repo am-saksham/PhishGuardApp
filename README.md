@@ -33,7 +33,7 @@ flowchart TD
 Captured directly on physical `arm64-v8a` hardware ([full H.264 MP4](docs/assets/phishguard-demo.mp4)):
 1. **Instant Safe Handoff -> Chrome**: `ACTION_VIEW` tap (`en.wikipedia.org/wiki/Phishing`) resolves locally via Tranco Bloom filter and hands off directly to native Chrome over `PhishGuardVpnService` (`tun0`).
 2. **Offline Tier 1 Phishing Block**: With Tier 2 disconnected, a high-risk phishing link (`amazon-support-ticket99.cfd/unlock`, `0.994` ONNX lexical score) triggers the red interstitial with `"Offline verification only — cloud check timed out (300ms)"`.
-3. **DNS-Level Block Inside In-App Browser**: Opening an OpenPhish domain (`na-apple12.xyz`) inside a Chrome Custom Tab (bypassing `ACTION_VIEW`) confirms the hash via Tier 2 k-anonymity, replies `NXDOMAIN`, pops PhishGuard's alert notification, and increments live blocked telemetry.
+3. **DNS-Level Block Inside In-App Browser**: Opening an OpenPhish domain (`na-apple16.xyz`) inside a Chrome Custom Tab (bypassing `ACTION_VIEW`) confirms the hash via Tier 2 k-anonymity, replies `NXDOMAIN`, pops PhishGuard's alert notification, and increments live blocked telemetry on the updated Compose shield dashboard.
 
 ![PhishGuard 45-second Android Demo](docs/assets/phishguard-demo.gif)
 
